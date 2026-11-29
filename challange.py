@@ -40,20 +40,32 @@ def deal(deck, card_count):
             dealer_hand.append(card)
 
 def display():
-    global player_hand, dealer_hand, crib_hand
+    global player_hand, dealer_hand, crib_hand, shared_card
     print("Player:", player_hand)
     print("Dealer:", dealer_hand)
+    print("Crib:", crib_hand)
+    print("shared_card", shared_card)
 
 
 player_hand = []
 dealer_hand = []
 crib_hand = []
-
+shared_card = ""
 while True:
     play_game = ask_yes_no("Do you want to play Crib")
     if play_game == True:
         deck = shuffle(create_deck())
         deal(deck,12)
+        display()
+        #ask player to discard 2 cards
+        crib = input("Pick 2 cards 1,2,3,4,5,6 to put in the Crib (ex 1 4):")
+        for card in crib.split():
+            pc = player_hand.pop(int(card)-1)
+            crib_hand.append(pc)
+            dc = dealer_hand.pop(int(card)-1)
+            crib_hand.append(dc)
+        shared_card = deck.pop()
+
         display()
     else:
         print("BYE")
