@@ -1,9 +1,8 @@
 import itertools
 import random
-from itertools import combinations,groupby
+from itertools import combinations
 
 # DEFINITIONS
-
 CARD_DEFS = [
     (1, "A", 1),
     (2, "2", 2),
