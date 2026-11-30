@@ -45,23 +45,24 @@ def ask_yes_no(question):
             print("Invalid input. Please enter 'yes' or 'no'.")
 
 def deal(deck, card_count):
-    global player_hand, dealer_hand, crib_hand
+    global player_hand, cpu_hand, crib_hand
     for i in range(card_count):
         card = deck.pop()
         if i % 2 == 0:
             player_hand.append(card)
         else:
-            dealer_hand.append(card)
+            cpu_hand.append(card)
 
 def card_value(card):
     order, name, value, suit = card
     return value
 
 def display():
-    global player_hand, dealer_hand, crib_hand, shared_card
-    print(f"SCORE: Player-{score['player']}  Dealer-{score['dealer']}")
+    global player_hand, cpu_hand, crib_hand, shared_card, player_crib
+    print("Dealer: ", "Player" if player_crib == True else "CPU")
+    print(f"SCORE: Player-{score['Player']}  CPU-{score['CPU']}")
     print("Player:", display_hand(player_hand))
-    print("Dealer:", display_hand(dealer_hand))
+    print("CPU:", display_hand(cpu_hand))
     print("Crib:", display_hand(crib_hand))
     print("Shared Card:", display_card(shared_card))
 
@@ -76,12 +77,47 @@ def display_hand(hand):
     return " ".join(display_card(card) for card in hand)
 
 def reset_hands():
-    global player_hand, dealer_hand, crib_hand, shared_card
+    global player_hand, cpu_hand, crib_hand, shared_card, player_crib
     player_hand = []
-    dealer_hand = []
+    cpu_hand = []
     crib_hand = []
     shared_card = ""
+    player_crib = not player_crib
 
+def score_pegging_play(stack):
+    """
+    Evaluates points scored by the LAST card played onto `stack`.
+    `stack` is a list of (order, name, value, suit) tuples in play order.
+    """
+    if not stack:
+        return 0
+
+    points = 0
+
+    # 1. Check 15 or 31 using index 2 (value)
+    total = sum(card[2] for card in stack)
+    if total ==  15:
+        points += 2
+
+    # 2. Check Pairs / Three / Four of a Kind using index 0 (order)
+    _, group = next(itertools.groupby(reversed(stack), key=lambda c: c[0]))
+    same_rank_count = len(list(group))
+
+    pair_scores = {1: 0, 2: 2, 3: 6, 4: 12}
+    points += pair_scores.get(same_rank_count, 0)
+
+    # 3. Check Runs (longest contiguous suffix of length >= 3) using index 0 (order)
+    slices = (stack[-n:] for n in range(3, len(stack) + 1))
+    valid_runs = [
+        len(s)
+        for s in slices
+        if (orders := sorted(c[0] for c in s))
+        == list(range(orders[0], orders[0] + len(s)))
+    ]
+    if valid_runs:
+        points += max(valid_runs)
+
+    return points
 
 def score_hand(hand, cut_card, is_crib=False):
     """
@@ -133,40 +169,12 @@ def score_hand(hand, cut_card, is_crib=False):
 
     return score
 
-def score_fifteens(cards):
-    points = 0
-    for r in range(2, len(cards) + 1):
-        for combo in combinations(cards, r):
-            if sum(card_value(c) for c in combo) == 15:
-                points += 2
-    return points
-
-def score_pairs(cards):
-    points = 0
-    for _, group in groupby(sorted(cards, key = lambda c: c.rank), key=lambda c: c.rank):
-        n = sum(1 for _ in group)
-        if n >= 2:
-            points += n * (n + 1)
-    return points
-
-def is_run(combo):
-    ranks = sorted(c.rank for c in combo)
-    grouped = [(r, sum(1 for _ in g)) for r in ranks]
-    if len(grouped) < 3:
-        return 0
-
-def score_runs(cards):
-    for size in range(2, len(cards) - 1):
-        total = sum(is_run(combo) for combo in combinations(cards, size))
-        if total:
-            return total
-    return 0
-
-score = {"player": 0,"dealer": 0}
+score = {"Player": 0,"CPU": 0}
 player_hand = []
-dealer_hand = []
+cpu_hand = []
 crib_hand = []
 shared_card = ""
+player_crib = True
 while True:
     play_game = ask_yes_no("Do you want to play Crib")
     if play_game == True:
@@ -188,36 +196,60 @@ while True:
         for idx in sorted([p - 1 for p in picks], reverse=True):
             crib_hand.append(player_hand.pop(idx))
 
-        crib_hand.append(dealer_hand.pop())
-        crib_hand.append(dealer_hand.pop())
+        crib_hand.append(cpu_hand.pop())
+        crib_hand.append(cpu_hand.pop())
 
         shared_card = deck.pop()
+        if shared_card[1] == "J":
+            s = 2
+            if player_crib == True:
+                score["Player"] += s
+                print(f"Player scored 2 for Jack")
+            else:
+                score["CPU"] += s
+                print(f"CPU scored {s} for Jack")
         display()
         # counting game
         p_copy = player_hand[:]
-        d_copy = dealer_hand[:]
+        d_copy = cpu_hand[:]
         count = 0
-        last_played = "player"
+        stack = []
+        last_played = "Player"
+        counter = 0
         while len(p_copy) + len(d_copy) > 0:
+            counter += 1
             print("Count this round:", count)
-            if len(p_copy) > 0:
-                print("Player:", display_hand(p_copy))
-                played = input("Pick one card you want to play (1,2,3,4)")
-                count += card_value(p_copy.pop(int(played)-1))
-                last_played = "player"
-                print("Count this round:", count)
-                if count == 15:
-                    score[last_played] += 2
+
+            if player_crib and counter == 1:
+                skip = True
+            else:
+                skip = False
+
+            if not skip:
+                if len(p_copy) > 0:
+                    print("Player:", display_hand(p_copy))
+                    played = input("Pick one card you want to play (1,2,3,4)")
+                    c = p_copy.pop(int(played)-1)
+                    stack.append(c)
+                    count += card_value(c)
+                    last_played = "Player"
+                    print("Count this round:", count)
+                    s = score_pegging_play(stack)
+                    print(f"Player scored {s}")
+                    score[last_played] += s
+
             #dealer plays or pass (dealer must play)
             if len(d_copy) > 0:
                 for c in d_copy:
                     if count + card_value(c) <= 31:
-                        print("Dealer played: ", display_card(c))
-                        last_played = "dealer"
-                        d_copy.pop(d_copy.index(c))
+                        print("CPU played: ", display_card(c))
+                        last_played = "CPU"
+                        dc = d_copy.pop(d_copy.index(c))
+                        stack.append(dc)
                         count += card_value(c)
-                        if count == 15:
-                            score[last_played] += 2
+                        s = score_pegging_play(stack)
+                        print(f"CPU scored {s}")
+                        score[last_played] += s
                         break
                 print("Count this round:", count)
             #if nobody can play anymore or last played = 31 then score points
@@ -230,31 +262,40 @@ while True:
                 else:
                     can_score = True
 
-            if can_score or len(p_copy + d_copy) == 0:
+            if can_score or len(p_copy + d_copy) == 0 or count == 31:
                 if count == 31:
-                    score[last_played] += 2
+                    s = 2
+                    score[last_played] += s
                 else:
-                    score[last_played] += 1
+                    s = 1
+                    score[last_played] += s
+                print(f"{last_played} scored {s}")
                 count = 0
+                stack = []
                 can_score = False
-                if last_played == "player":
-                    last_played = "dealer"
+                if last_played == "Player":
+                    last_played = "CPU"
                 else:
-                    last_played = "player"
+                    last_played = "Player"
 
 
 
         # counting hands
-        score["player"] += score_hand(player_hand,shared_card)
-        score["dealer"] += score_hand(dealer_hand,shared_card)
-        score["dealer"] += score_hand(crib_hand,shared_card,True)
+        if player_crib == True:
+            score["CPU"] += score_hand(cpu_hand, shared_card)
+            score["Player"] += score_hand(player_hand, shared_card)
+            score["Player"] += score_hand(crib_hand, shared_card, True)
+        else:
+            score["Player"] += score_hand(player_hand, shared_card)
+            score["CPU"] += score_hand(cpu_hand, shared_card)
+            score["CPU"] += score_hand(crib_hand, shared_card, True)
 
         display()
 
-        if score["player"] > 120:
+        if score["Player"] > 120:
             print("Congratulations you have won the game!")
             break
-        if score["dealer"] > 120:
+        if score["CPU"] > 120:
             print("You have lost the game!")
             break
 
