@@ -225,10 +225,19 @@ while True:
                 skip = False
 
             if not skip:
-                if len(p_copy) > 0:
+               if len(p_copy) > 0:
                     print("Player:", display_hand(p_copy))
-                    played = input("Pick one card you want to play (1,2,3,4)")
-                    c = p_copy.pop(int(played)-1)
+                    while True:
+                        played = input(f"Pick one card you want to play (1-{len(p_copy)}): ")
+                        try:
+                            idx = int(played) - 1
+                            if 0 <= idx < len(p_copy):
+                                break
+                            print(f"Please enter a number between 1 and {len(p_copy)}.")
+                        except ValueError:
+                            print("Invalid input. Please enter a number.")
+
+                    c = p_copy.pop(idx)
                     stack.append(c)
                     count += card_value(c)
                     last_played = "Player"
